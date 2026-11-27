@@ -1,77 +1,57 @@
 import { NextResponse } from "next/server";
-import bcrypt from "bcrypt";
-import sql from "mssql";
-import { connectDB } from "@/lib/db";
-import { generateToken } from "@/lib/auth";
+import bcrypt from "bcryptjs";
+import { prisma } from "@/lib/prisma";
+import { setSessionCookie, signSessionToken } from "@/lib/auth";
+import { isValidEmail } from "@/lib/validation";
 
 export async function POST(request: Request) {
   try {
-    const { email, password } = await request.json();
+    const body = await request.json();
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const password = typeof body?.password === "string" ? body.password : "";
 
-    // Validate input
-    if (!email || !password) {
+    if (!isValidEmail(email) || !password) {
       return NextResponse.json(
-        {
-          success: false,
-          message: "Email and Password are required",
-        },
+        { success: false, message: "Valid email and password are required" },
         { status: 400 },
       );
     }
 
-    const db = await connectDB();
-
-    const result = await db.request().input("email", sql.VarChar, email).query(`
-        SELECT *
-        FROM admin
-        WHERE Email = @email
-      `);
-
-    if (result.recordset.length === 0) {
+    const user = await prisma.admin.findUnique({ where: { email } });
+    if (!user) {
       return NextResponse.json(
-        {
-          success: false,
-          message: "User not found",
-        },
-        { status: 404 },
-      );
-    }
-
-    const user = result.recordset[0];
-
-    console.log("user", user);
-
-    const isPasswordValid = await bcrypt.compare(password, user.password);
-
-    if (!isPasswordValid) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Invalid Password",
-        },
+        { success: false, message: "Invalid email or password" },
         { status: 401 },
       );
     }
 
+    const isPasswordValid = await bcrypt.compare(password, user.password);
+    if (!isPasswordValid) {
+      return NextResponse.json(
+        { success: false, message: "Invalid email or password" },
+        { status: 401 },
+      );
+    }
+
+    const sessionUser = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role || "admin",
+    };
+
+    const token = signSessionToken(sessionUser);
     const response = NextResponse.json({
       success: true,
-      message: "Login Successful",
-      user: {
-        id: user.Id,
-        name: user.name,
-        email: user.email,
-      },
+      message: "Login successful",
+      user: sessionUser,
     });
-
+    setSessionCookie(response, token);
     return response;
   } catch (error) {
-    console.error("Login API Error:", error);
-
+    console.error("Login API Error:", error instanceof Error ? error.message : error);
     return NextResponse.json(
-      {
-        success: false,
-        message: "Server Error",
-      },
+      { success: false, message: "Unable to sign in right now" },
       { status: 500 },
     );
   }

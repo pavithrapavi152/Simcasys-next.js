@@ -1,146 +1,150 @@
-import { MapPin } from "lucide-react";
-import { Globe } from "lucide-react";
-import Linkedin from "@/public/linkedin.png";
+import { Globe, MapPin } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import Instagram from "@/public/instaa.svg";
+import Linkedin from "@/public/linkedin.png";
 
 export default function Footer() {
   return (
-    <footer className="bg-gray-200 item-center justify-center rounded-xl flex-col text-gray-700 mt-20">
-      <div className="max-w-7*1 mx-auto px-12 py-20 grid grid-cols-1  md:grid-cols-2 lg:grid-cols-6 gap-12">
-        {/* Services */}
+    <footer className="mt-20 rounded-t-xl bg-gray-200 text-gray-700">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-8 py-16 md:grid-cols-2 lg:grid-cols-6">
         <div>
-          <h4 className=" text-[18px] font-semibold mb-4">Services</h4>
-          <ul className="space-y-2 text-[17px]">
+          <h4 className="mb-4 text-[18px] font-semibold text-gray-900">
+            Services
+          </h4>
+          <ul className="space-y-2 text-[16px]">
             <li>
-              <a href="#services" className="hover:text-black">
+              <Link href="/services" className="hover:text-black">
                 Services Offered
-              </a>
+              </Link>
             </li>
             <li>
-              <a href="#services" className="hover:text-black">
+              <Link href="/services" className="hover:text-black">
                 Industry Expertise
-              </a>
+              </Link>
             </li>
           </ul>
         </div>
-        {/* About Us */}
-        <div>
-          <h4 className="text-[18px] font-semibold mb-4">About Us</h4>
-          <ul className="space-y-2 text-[17px]">
-            <li>
-              <a href="#about-us" className="hover:text-black cursor-pointer">
-                Our Mission
-              </a>
-            </li>
-            <li>
-              <a href="#Culture" className="hover:text-black curson-pointer">
-                Our Culture
-              </a>
-            </li>
-          </ul>
-        </div>
-        {/* Careers */}
-        <div>
-          <h4 className="text-[18px] font-semibold mb-4">Careers</h4>
-          <ul className="space-y-2 text-[17px]">
-            <li>
-              <a href="#careers" className="hover:text-black curson-pointer">
-                Join Us
-              </a>
-            </li>
-            <li>
-              <a
-                href="#Life @ Symca"
-                className="hover:text-black curson-pointer"
-              >
-                Life @ Simcasys
-              </a>
-            </li>
-          </ul>
-        </div>
-        {/* Location */}
-        <div>
-          <h4 className="text-[18px] font-semibold mb-4">Location</h4>
-          <h3 className="space-y-4 text-[17px]">Bengaluru Office</h3>
-          <p className="space-y-4 text-[17px] leading-9">
-            #241/7, 1st floor,
-            <br />
-            19th cross, 20th main Marenahalli Main Rd,
-            <br />
-            Vijayanagar, Bengaluru-560040 Karnataka.
-          </p>
-          <a
-            href="https://maps.google.com/?q=Bengaluru,Karnataka"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Location"
-          >
-            <MapPin className="h-5 w-5" />
-          </a>
-        </div>
-        {/* Contact */}
-        <div>
-          <h4 className="text-[18px] font-semibold mb-4">Contact</h4>
-          <ul className="space-y-2 text-[15px]"></ul>
-          <li>
-            <a href="#contactUs" className="hover:text-black curson-pointer">
-              Get In Touch
-            </a>
-          </li>
-        </div>
-        {/* Stay Connected */}
 
         <div>
-          <h4 className="text-[18px] font-semibold mb-4">Stay Connected</h4>
-          <div className="space-y-2 text[15px] flex item-start justify-start gap-6">
+          <h4 className="mb-4 text-[18px] font-semibold text-gray-900">
+            About Us
+          </h4>
+          <ul className="space-y-2 text-[16px]">
+            <li>
+              <Link href="/about-us" className="hover:text-black">
+                Our Mission
+              </Link>
+            </li>
+            <li>
+              <Link href="/about-us" className="hover:text-black">
+                Our Culture
+              </Link>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 className="mb-4 text-[18px] font-semibold text-gray-900">
+            Careers
+          </h4>
+          <ul className="space-y-2 text-[16px]">
+            <li>
+              <Link href="/careers" className="hover:text-black">
+                Join Us
+              </Link>
+            </li>
+            <li>
+              <Link href="/resume" className="hover:text-black">
+                Apply for a Job
+              </Link>
+            </li>
+          </ul>
+        </div>
+
+        <div className="lg:col-span-2">
+          <h4 className="mb-4 text-[18px] font-semibold text-gray-900">
+            Location
+          </h4>
+          <p className="font-medium text-gray-900">Bengaluru Office</p>
+          <p className="mt-1 text-[16px] leading-7">
+            #241/7, 1st floor, 19th cross, 20th main Marenahalli Main Rd,
+            Vijayanagar, Bengaluru-560040, Karnataka.
+          </p>
+          <a
+            href="https://maps.google.com/?q=Vijayanagar,Bengaluru,Karnataka"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Office Location on Google Maps"
+            className="mt-2 inline-flex items-center gap-1 text-green-700 hover:text-green-800"
+          >
+            <MapPin className="h-5 w-5" />
+            <span className="text-sm font-medium">View on Map</span>
+          </a>
+        </div>
+
+        <div>
+          <h4 className="mb-4 text-[18px] font-semibold text-gray-900">
+            Connect
+          </h4>
+          <ul className="mb-4 space-y-2 text-[16px]">
+            <li>
+              <Link href="/contact" className="hover:text-black">
+                Get In Touch
+              </Link>
+            </li>
+            <li>
+              <Link href="/admin" className="hover:text-black">
+                Admin CMS
+              </Link>
+            </li>
+          </ul>
+          <div className="flex items-center gap-4">
             <a
               href="https://www.instagram.com/simcasys"
-              className="flex items-center gap-6"
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Instagram"  
+              aria-label="Instagram"
+              className="hover:opacity-80"
             >
               <Image
                 src={Instagram}
-                height={150}
-                width={150}
+                height={32}
+                width={32}
                 alt="Instagram"
-                className="h-8 w-8 text-black"
+                className="h-7 w-7"
+              />
+            </a>
+            <a
+              href="https://www.linkedin.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="LinkedIn"
+              className="hover:opacity-80"
+            >
+              <Image
+                src={Linkedin}
+                height={32}
+                width={32}
+                alt="LinkedIn"
+                className="h-7 w-7 object-contain"
               />
             </a>
             <a
               href="https://simcasys.com"
-              className="flex items-center gap-6"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Website"
+              className="hover:text-black"
             >
-              <Globe className="h-8 w-8" />
-            </a>
-            <a
-              href="https://www.linkedin.com/simcasys-private-limited"
-              className="flex items-center gap-6"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="LinkedIn"
-            >
-              <Image
-                height={40}
-                width={40}
-                src={Linkedin}
-                alt="Linkedin"
-                className="h-7 w-7"
-              />
+              <Globe className="h-7 w-7" />
             </a>
           </div>
         </div>
       </div>
-
-      {/* Bottom Footer */}
-      <div className="mt-10 text-center">
-        <h2 className="Text-2*1 font-semibold tracking-wide text-gray-700"></h2>
-        © 2026 Simcasys Technologies Pvt Ltd. All Rights Reserved.
+      <div className="border-t border-gray-300 py-4 text-center text-sm text-gray-600">
+        © {new Date().getFullYear()} SIMCASYS Technologies Pvt. Ltd. All rights
+        reserved.
       </div>
     </footer>
   );

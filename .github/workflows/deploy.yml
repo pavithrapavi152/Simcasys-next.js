@@ -1,0 +1,97 @@
+name: Build, Infra & Deploy to Azure Container Apps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  PROJECT_NAME: simcasys
+  ENVIRONMENT: prod
+  IMAGE_NAME: simcasys-web
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies & generate Prisma client
+        run: npm ci && npx prisma generate
+
+      - name: Run security & validation tests
+        run: npm test
+
+      - name: Run lint & production build
+        run: npm run lint && npm run build
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform Init (Remote State prevents duplicate resources)
+        working-directory: terraform
+        run: |
+          terraform init \
+            -backend-config="resource_group_name=${{ secrets.TF_STATE_RG }}" \
+            -backend-config="storage_account_name=${{ secrets.TF_STATE_STORAGE }}" \
+            -backend-config="container_name=tfstate" \
+            -backend-config="key=simcasys-${{ env.ENVIRONMENT }}.tfstate"
+
+      - name: Ensure ACR exists & apply infrastructure updates
+        working-directory: terraform
+        env:
+          TF_VAR_sql_admin_password: ${{ secrets.SQL_ADMIN_PASSWORD }}
+          TF_VAR_jwt_secret: ${{ secrets.JWT_SECRET }}
+          TF_VAR_admin_registration_secret: ${{ secrets.ADMIN_REGISTRATION_SECRET }}
+        run: |
+          terraform apply -auto-approve -target=azurerm_container_registry.acr
+          ACR_SERVER=$(terraform output -raw acr_login_server)
+          echo "ACR_SERVER=$ACR_SERVER" >> $GITHUB_ENV
+
+      - name: Build & push Docker image to ACR
+        run: |
+          ACR_NAME="${ACR_SERVER%%.*}"
+          az acr login --name "$ACR_NAME"
+          docker build -t "$ACR_SERVER/$IMAGE_NAME:${{ github.sha }}" -t "$ACR_SERVER/$IMAGE_NAME:latest" .
+          docker push "$ACR_SERVER/$IMAGE_NAME:${{ github.sha }}"
+          docker push "$ACR_SERVER/$IMAGE_NAME:latest"
+
+      - name: Update full Terraform stack with new image tag
+        working-directory: terraform
+        env:
+          TF_VAR_image_tag: ${{ github.sha }}
+          TF_VAR_sql_admin_password: ${{ secrets.SQL_ADMIN_PASSWORD }}
+          TF_VAR_jwt_secret: ${{ secrets.JWT_SECRET }}
+          TF_VAR_admin_registration_secret: ${{ secrets.ADMIN_REGISTRATION_SECRET }}
+        run: |
+          terraform apply -auto-approve
+          echo "SQL_FQDN=$(terraform output -raw sql_server_fqdn)" >> $GITHUB_ENV
+          echo "APP_URL=$(terraform output -raw container_app_url)" >> $GITHUB_ENV
+
+      - name: Push Prisma schema to Azure SQL
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: |
+          npm ci
+          DATABASE_URL="sqlserver://${{ env.SQL_FQDN }}:1433;database=${{ env.PROJECT_NAME }}-db;user=simcasysadmin;password=${{ secrets.SQL_ADMIN_PASSWORD }};encrypt=true;trustServerCertificate=false" npx prisma db push --accept-data-loss=false
+
+      - name: Deployment summary
+        run: echo "Deployed to ${{ env.APP_URL }}"

@@ -1,233 +1,117 @@
 import { NextResponse } from "next/server";
-import { containerClient } from "@/lib/azureBlob";
+import { prisma } from "@/lib/prisma";
+import { requireAdmin } from "@/lib/auth";
+import { uploadBlob } from "@/lib/azureBlob";
 import { transporter } from "@/lib/mail";
-import { connectDB } from "@/lib/db";
-import sql from "mssql";
+import {
+  isPdfBuffer,
+  isValidEmail,
+  MAX_FILE_SIZE_BYTES,
+  sanitizeFilename,
+} from "@/lib/validation";
+
+export async function GET() {
+  const auth = await requireAdmin();
+  if ("error" in auth) return auth.error;
+
+  try {
+    const rows = await prisma.resume.findMany({
+      orderBy: { createdAt: "desc" },
+    });
+    const resumes = rows.map((r) => ({
+      id: r.id,
+      full_name: r.fullName,
+      email: r.email,
+      phone: r.phone,
+      job_role: r.jobRole,
+      blob_name: r.blobName,
+      resume_url: r.resumeUrl,
+      created_at: r.createdAt,
+    }));
+    return NextResponse.json({ success: true, resumes });
+  } catch (error) {
+    console.error("Resume list error:", error instanceof Error ? error.message : error);
+    return NextResponse.json(
+      { success: false, message: "Failed to fetch candidate resumes" },
+      { status: 500 },
+    );
+  }
+}
 
 export async function POST(request: Request) {
   try {
     const formData = await request.formData();
-
-    const fullName = formData.get("name") as string;
-    const email = formData.get("email") as string;
-    const phone = formData.get("phone") as string;
-    const jobRole = formData.get("jobRole") as string;
-
-    // Support both "fullName" and "name"
-    const applicantName = fullName || name;
-
+    const rawName = formData.get("name") || formData.get("fullName");
+    const applicantName = typeof rawName === "string" ? rawName.trim() : "";
+    const email = typeof formData.get("email") === "string"
+      ? (formData.get("email") as string).trim().toLowerCase()
+      : "";
+    const phone = typeof formData.get("phone") === "string"
+      ? (formData.get("phone") as string).trim()
+      : "";
+    const jobRole = typeof formData.get("jobRole") === "string"
+      ? (formData.get("jobRole") as string).trim()
+      : "";
     const resume = formData.get("resume");
 
-    const db = await connectDB();
-
-    // Validation
-    if (!applicantName || !email || !phone || !resume) {
+    if (!applicantName || !isValidEmail(email) || !phone || !(resume instanceof File)) {
       return NextResponse.json(
         {
           success: false,
-          message: "Name, email, phone and resume are required",
+          message: "Valid name, email, phone, and PDF resume are required",
         },
         { status: 400 },
       );
     }
 
-    if (!(resume instanceof File)) {
+    if (resume.size === 0 || resume.size > MAX_FILE_SIZE_BYTES) {
       return NextResponse.json(
-        {
-          success: false,
-          message: "Please upload a valid resume file",
-        },
+        { success: false, message: "Resume must be between 1 byte and 5 MB" },
         { status: 400 },
       );
     }
 
-    // Maximum 5 MB
-    const maxFileSize = 5 * 1024 * 1024;
-
-    if (resume.size === 0) {
+    const buffer = Buffer.from(await resume.arrayBuffer());
+    if (!isPdfBuffer(buffer)) {
       return NextResponse.json(
-        {
-          success: false,
-          message: "Please select a resume file",
-        },
+        { success: false, message: "Only valid PDF files are allowed" },
         { status: 400 },
       );
     }
 
-    if (resume.size > maxFileSize) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Maximum file size is 5 MB",
-        },
-        { status: 400 },
-      );
-    }
+    const blobName = `resume-${Date.now()}-${sanitizeFilename(resume.name)}`;
+    const resumeUrl = await uploadBlob("resumes", blobName, buffer, "application/pdf");
 
-    // Only PDF
-    const isPdf =
-      resume.type === "application/pdf" ||
-      resume.name.toLowerCase().endsWith(".pdf");
-
-    if (!isPdf) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Only PDF files are allowed",
-        },
-        { status: 400 },
-      );
-    }
-
-    // Check existing user
-    const userExists = await db
-      .request()
-      .input("email", sql.NVarChar, email)
-      .input("phone", sql.NVarChar, phone).query(`
-    SELECT *
-    FROM Users
-    WHERE Email = @email
-       OR PhoneNumber = @phone
-  `);
-
-    if (userExists.recordset.length > 0) {
-      const user = userExists.recordset[0];
-
-      return NextResponse.json(
-        {
-          success: false,
-          message: "User with this email or phone number already exists.",
-        },
-        { status: 400 },
-      );
-    }
-
-    // Convert file to Buffer
-    const arrayBuffer = await resume.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
-    // Unique filename
-    const fileName = `resume-${Date.now()}-${resume.name}`;
-
-    // Upload to Azure Blob Storage
-    const blockBlobClient = containerClient.getBlockBlobClient(fileName);
-
-    await blockBlobClient.uploadData(buffer, {
-      blobHTTPHeaders: {
-        blobContentType: "application/pdf",
-      },
-    });
-
-    const resumeUrl = blockBlobClient.url;
-
-    // insert the user
-    await db
-      .request()
-      .input("name", sql.NVarChar, fullName)
-      .input("email", sql.NVarChar, email)
-      .input("phone", sql.NVarChar, phone)
-      .input("jobRole", sql.NVarChar, jobRole)
-      .input("resumeUrl", sql.NVarChar, resumeUrl).query(`
-        INSERT INTO Users (
-          Name,
-          Email,
-          phoneNumber,
-          JobRole,
-          ResumeUrl
-        )
-        VALUES (
-          @name,
-          @email,
-          @phone,
-          @jobRole,
-          @resumeUrl
-        )
-      `);
-
-    // email to  admin
-    await transporter.sendMail({
-      from: process.env.EMAIL_USER,
-      to: process.env.ADMIN_EMAIL,
-      subject: "New Resume Received",
-      html: `
-        <h2>New Resume Received</h2>
-
-        <p><strong>Name:</strong> ${applicantName}</p>
-        <p><strong>Email:</strong> ${email}</p>
-        <p><strong>Phone:</strong> ${phone}</p>
-        ${jobRole ? `<p><strong>Job Role:</strong> ${jobRole}</p>` : ""}
-
-        <p>
-          <strong>Resume:</strong>
-          <a href="${resumeUrl}" target="_blank">
-            View Resume
-          </a>
-        </p>
-
-        <hr>
-
-        <p>
-          A new candidate has submitted a resume
-          through the SimcaSys Careers page.
-        </p>
-      `,
-    });
-
-    // Email to User
-    await transporter.sendMail({
-      from: process.env.EMAIL_USER,
-      to: email,
-      subject: "We Have Received Your Resume",
-      html: `
-        <h2>Hello ${applicantName},</h2>
-
-        <p>
-          Thank you for applying to
-          <strong>SimcaSys Pvt Ltd</strong>.
-        </p>
-
-        <p>
-          Your resume has been received successfully.
-        </p>
-
-        <h3>Application Details</h3>
-
-        <p><strong>Name:</strong> ${applicantName}</p>
-        <p><strong>Email:</strong> ${email}</p>
-        <p><strong>Phone:</strong> ${phone}</p>
-        ${jobRole ? `<p><strong>Job Role:</strong> ${jobRole}</p>` : ""}
-
-        <p>
-          Our recruitment team will review your application.
-          If your profile matches our requirements,
-          we will contact you.
-        </p>
-
-        <p>
-          Thank you for your interest in SimcaSys.
-        </p>
-
-        <p>Regards,<br />
-        <strong>SimcaSys Pvt Ltd</strong></p>
-      `,
-    });
-
-    return NextResponse.json(
-      {
-        success: true,
-        message: "Resume uploaded successfully",
+    await prisma.resume.create({
+      data: {
+        fullName: applicantName,
+        email,
+        phone,
+        jobRole: jobRole || null,
+        blobName,
         resumeUrl,
       },
-      { status: 200 },
-    );
-  } catch (error) {
-    console.error("Resume Upload Error:", error);
+    });
+
+    if (process.env.EMAIL_USER && process.env.EMAIL_PASSWORD) {
+      transporter
+        .sendMail({
+          from: process.env.EMAIL_USER,
+          to: process.env.HR_EMAIL || process.env.EMAIL_USER,
+          subject: `New Resume Submission: ${applicantName}`,
+          text: `Candidate: ${applicantName}\nEmail: ${email}\nPhone: ${phone}\nRole: ${jobRole || "General"}`,
+        })
+        .catch((err) => console.error("Notification email failed:", err));
+    }
 
     return NextResponse.json(
-      {
-        success: false,
-        message: "Internal Server Error",
-      },
+      { success: true, message: "Resume submitted successfully!" },
+      { status: 201 },
+    );
+  } catch (error) {
+    console.error("Resume upload error:", error instanceof Error ? error.message : error);
+    return NextResponse.json(
+      { success: false, message: "Failed to submit resume" },
       { status: 500 },
     );
   }

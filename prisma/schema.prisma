@@ -1,0 +1,65 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlserver"
+  url      = env("DATABASE_URL")
+}
+
+model Admin {
+  id         String     @id @default(dbgenerated("NEWID()")) @db.UniqueIdentifier
+  name       String     @db.NVarChar(120)
+  email      String     @unique @db.NVarChar(255)
+  password   String     @db.NVarChar(255)
+  role       String     @default("admin") @db.NVarChar(32)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.DateTime2
+  blogs      Blog[]
+  categories Category[]
+
+  @@map("admin")
+}
+
+model Category {
+  categoryId    String   @id @default(dbgenerated("NEWID()")) @map("CategoryId") @db.UniqueIdentifier
+  categoryTitle String   @map("CategoryTitle") @db.NVarChar(200)
+  slug          String   @unique @map("Slug") @db.NVarChar(200)
+  createdAt     DateTime @default(now()) @map("CreatedAt") @db.DateTime2
+  updatedAt     DateTime @updatedAt @map("UpdatedAt") @db.DateTime2
+  adminId       String   @map("AdminId") @db.UniqueIdentifier
+  isActive      Boolean  @default(true) @map("IsActive")
+  admin         Admin    @relation(fields: [adminId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  blogs         Blog[]
+
+  @@map("Categories")
+}
+
+model Blog {
+  id          String    @id @default(dbgenerated("NEWID()")) @db.UniqueIdentifier
+  title       String    @db.NVarChar(250)
+  slug        String    @unique @db.NVarChar(250)
+  content     String    @db.NVarChar(Max)
+  image       String?   @db.NVarChar(500)
+  categoryId  String?   @map("category_id") @db.UniqueIdentifier
+  adminId     String    @map("adminid") @db.UniqueIdentifier
+  isPublished Boolean   @default(true) @map("is_published")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.DateTime2
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.DateTime2
+  admin       Admin     @relation(fields: [adminId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  category    Category? @relation(fields: [categoryId], references: [categoryId], onDelete: SetNull, onUpdate: NoAction)
+
+  @@map("blogs")
+}
+
+model Resume {
+  id        String   @id @default(dbgenerated("NEWID()")) @db.UniqueIdentifier
+  fullName  String   @map("full_name") @db.NVarChar(150)
+  email     String   @db.NVarChar(255)
+  phone     String   @db.NVarChar(50)
+  jobRole   String?  @map("job_role") @db.NVarChar(150)
+  blobName  String   @map("blob_name") @db.NVarChar(300)
+  resumeUrl String   @map("resume_url") @db.NVarChar(600)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime2
+
+  @@map("Resumes")
+}

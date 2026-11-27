@@ -1,152 +1,111 @@
 import { NextResponse } from "next/server";
-import sql from "mssql";
-import { getDbConnection } from "../../lib/db";
-
-// ===============================
-// GET ALL BLOGS
-// ===============================
+import { prisma } from "@/lib/prisma";
+import { getSession, requireAdmin } from "@/lib/auth";
+import { isValidSlug, isValidUuid, slugify } from "@/lib/validation";
 
 export async function GET() {
   try {
-    const pool = await getDbConnection();
+    const session = await getSession();
+    const isAdmin = session?.role === "admin";
 
-    const result = await pool.request().query(`
-      SELECT
-        id,
+    const rows = await prisma.blog.findMany({
+      where: isAdmin ? undefined : { isPublished: true },
+      orderBy: { createdAt: "desc" },
+      include: { category: { select: { categoryTitle: true } } },
+    });
+
+    const blogs = rows.map((b) => ({
+      id: b.id,
+      title: b.title,
+      slug: b.slug,
+      content: b.content,
+      image: b.image,
+      category_id: b.categoryId,
+      category_title: b.category?.categoryTitle ?? null,
+      adminid: b.adminId,
+      is_published: b.isPublished,
+      created_at: b.createdAt,
+      updated_at: b.updatedAt,
+    }));
+
+    return NextResponse.json({ success: true, blogs });
+  } catch (error) {
+    console.error("Blog fetch error:", error instanceof Error ? error.message : error);
+    return NextResponse.json(
+      { success: false, message: "Failed to fetch blogs" },
+      { status: 500 },
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  const auth = await requireAdmin();
+  if ("error" in auth) return auth.error;
+
+  try {
+    const body = await request.json();
+    const title = typeof body?.title === "string" ? body.title.trim() : "";
+    const rawSlug = typeof body?.slug === "string" ? body.slug.trim() : "";
+    const slug = rawSlug ? slugify(rawSlug) : slugify(title);
+    const content = typeof body?.content === "string" ? body.content.trim() : "";
+    const image = typeof body?.image === "string" && body.image.trim() ? body.image.trim() : null;
+    const categoryId =
+      typeof body?.category_id === "string" && body.category_id.trim()
+        ? body.category_id.trim()
+        : null;
+    const isPublished = body?.is_published !== false;
+
+    if (!title || !slug || !isValidSlug(slug) || !content) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Title, valid slug, and content are required",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (categoryId && !isValidUuid(categoryId)) {
+      return NextResponse.json(
+        { success: false, message: "Invalid category ID" },
+        { status: 400 },
+      );
+    }
+
+    const created = await prisma.blog.create({
+      data: {
         title,
         slug,
         content,
         image,
-        adminid,
-        created_at,
-        updated_at
-      FROM blogs
-      ORDER BY created_at DESC
-    `);
+        categoryId,
+        adminId: auth.user.id,
+        isPublished,
+      },
+    });
 
     return NextResponse.json(
       {
         success: true,
-        blogs: result.recordset,
+        blog: {
+          id: created.id,
+          title: created.title,
+          slug: created.slug,
+          content: created.content,
+          image: created.image,
+          category_id: created.categoryId,
+          is_published: created.isPublished,
+          created_at: created.createdAt,
+          updated_at: created.updatedAt,
+        },
       },
-      { status: 200 }
+      { status: 201 },
     );
   } catch (error) {
-    console.error("Blog fetch error:", error);
-
+    console.error("Blog create error:", error instanceof Error ? error.message : error);
     return NextResponse.json(
-      {
-        success: false,
-        message: "Failed to fetch blogs",
-        error: error instanceof Error ? error.message : "Unknown error",
-      },
-      { status: 500 }
+      { success: false, message: "Failed to create blog" },
+      { status: 500 },
     );
   }
 }
-
-// ===============================
-// CREATE NEW BLOG
-// ===============================
-
-export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-
-    const {
-      title,
-      slug,
-      content,
-      image,
-      adminid,
-    } = body;
-
-    // Check required fields
-    if (!title || !slug || !content || !adminid) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Title, slug, content and adminid are required",
-        },
-        { status: 400 }
-      );
-    }
-
-    // Check Admin UUID
-    if (
-      typeof adminid !== "string" ||
-      !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/.test(
-        adminid
-      )
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Admin ID must be a valid UUID",
-        },
-        { status: 400 }
-      );
-    }
-
-    const pool = await getDbConnection();
-
-    const result = await pool
-      .request()
-      .input("title", sql.NVarChar, title)
-      .input("slug", sql.NVarChar, slug)
-      .input("content", sql.NVarChar(sql.MAX), content)
-      .input("image", sql.NVarChar, image || null)
-      .input("adminid", sql.UniqueIdentifier, adminid)
-      .query(`
-        INSERT INTO blogs
-        (
-          title,
-          slug,
-          content,
-          image,
-          adminid
-        )
-        OUTPUT
-          INSERTED.id,
-          INSERTED.title,
-          INSERTED.slug,
-          INSERTED.content,
-          INSERTED.image,
-          INSERTED.adminid,
-          INSERTED.created_at,
-          INSERTED.updated_at
-        VALUES
-        (
-          @title,
-          @slug,
-          @content,
-          @image,
-          @adminid
-        )
-      `);
-
-    return NextResponse.json(
-      {
-        success: true,
-        message: "Blog created successfully",
-        blog: result.recordset[0],
-      },
-      { status: 201 }
-    );
-  } catch (error) {
-    console.error("Blog create error:", error);
-
-    return NextResponse.json(
-      {
-        success: false,
-        message: "Failed to create blog",
-        error:
-          error instanceof Error
-            ? error.message
-            : "Unknown error",
-      },
-      { status: 500 }
-    );
-  }
-}
-

@@ -1,0 +1,8 @@
+project_name              = "simcasys"
+environment               = "prod"
+location                  = "centralindia"
+image_tag                 = "latest"
+sql_admin_username        = "simcasysadmin"
+sql_admin_password        = "ChangeMe!StrongSqlPass123"
+jwt_secret                = "replace-with-64-char-random-hex-secret"
+admin_registration_secret = "replace-with-admin-invite-secret"

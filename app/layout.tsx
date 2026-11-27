@@ -1,5 +1,11 @@
-import Footer from "@/components/footer";
+import type { Metadata } from "next";
 import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "SIMCASYS Technologies",
+  description:
+    "Turning Ideas into Real Solutions — Web, Mobile, Cloud, DevOps & Enterprise IT Services.",
+};
 
 export default function RootLayout({
   children,
@@ -8,10 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>
-        {children}
-        <Footer />
-      </body>
+      <body className="bg-white text-gray-900 antialiased">{children}</body>
     </html>
   );
 }

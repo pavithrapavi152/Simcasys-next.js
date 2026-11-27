@@ -1,0 +1,15 @@
+CREATE TABLE blogs (
+    id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+    title NVARCHAR(250) NOT NULL,
+    slug NVARCHAR(250) NOT NULL UNIQUE,
+    content NVARCHAR(MAX) NOT NULL,
+    image NVARCHAR(500) NULL,
+    category_id UNIQUEIDENTIFIER NULL,
+    adminid UNIQUEIDENTIFIER NOT NULL,
+    is_published BIT NOT NULL DEFAULT 1,
+    created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+    updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+    CONSTRAINT FK_blogs_admin FOREIGN KEY (adminid) REFERENCES admin(id),
+    CONSTRAINT FK_blogs_category FOREIGN KEY (category_id) REFERENCES Categories(CategoryId)
+);
+
